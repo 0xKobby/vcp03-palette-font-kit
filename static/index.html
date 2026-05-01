@@ -1,0 +1,1439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Palette & Font Generator</title>
+
+  <!-- Base fonts: Playfair Display for headings, Inter for UI. -->
+  <!-- These are the app's own UI fonts, distinct from the preview fonts. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet" />
+
+  <!--
+    A dynamically injected <link> tag (id="dynamic-font-link") will be inserted
+    here by JavaScript when the user picks a font pairing. We pre-create the
+    element in JS rather than hardcoding it, so we can swap it out on each
+    new selection without leaving stale font requests in the DOM.
+  -->
+
+  <style>
+    /* =====================================================================
+       DESIGN TOKENS — single source of truth for all colours & spacing
+       ===================================================================== */
+    :root {
+      --bg-base:        #0F0F1A;   /* Deep navy-black page background           */
+      --bg-surface:     #1C1C2E;   /* Raised card / panel surface               */
+      --bg-elevated:    #26263E;   /* Inputs, code panels, hover states          */
+      --accent:         #6C63FF;   /* Primary violet accent                      */
+      --accent-hover:   #857DFF;   /* Lighter violet for hover feedback          */
+      --accent-muted:   rgba(108, 99, 255, 0.15); /* Ghost/outline accent        */
+      --text-primary:   #E8E0FF;   /* Primary text (near-white with violet cast) */
+      --text-secondary: #9D97C0;   /* Secondary/muted text                       */
+      --text-tertiary:  #5D5880;   /* Disabled / placeholder text               */
+      --border:         rgba(108, 99, 255, 0.2);  /* Subtle violet border        */
+      --border-strong:  rgba(108, 99, 255, 0.4);  /* Active/focus border         */
+      --success:        #4ADE80;
+      --error:          #F87171;
+      --radius-sm:      6px;
+      --radius-md:      12px;
+      --radius-lg:      20px;
+      --transition:     0.2s ease;
+    }
+
+    /* =====================================================================
+       RESET & BASE
+       ===================================================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      /* Subtle noise-like radial gradient for depth — avoids a flat void */
+      background-image:
+        radial-gradient(ellipse 80% 60% at 20% 0%, rgba(108, 99, 255, 0.06) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 100%, rgba(108, 99, 255, 0.04) 0%, transparent 60%);
+    }
+
+    /* =====================================================================
+       LAYOUT
+       ===================================================================== */
+    .app-wrapper {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+
+    /* =====================================================================
+       HEADER
+       ===================================================================== */
+    .app-header {
+      text-align: center;
+      margin-bottom: 56px;
+    }
+
+    .app-header__eyebrow {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .app-header__title {
+      font-family: 'Playfair Display', serif;
+      font-size: clamp(28px, 5vw, 48px);
+      font-weight: 500;
+      color: var(--text-primary);
+      line-height: 1.2;
+      margin-bottom: 12px;
+    }
+
+    .app-header__subtitle {
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* =====================================================================
+       CONTROL PANEL — the left-side inputs section
+       ===================================================================== */
+    .app-layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .app-layout { grid-template-columns: 1fr; }
+    }
+
+    .control-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      position: sticky;
+      top: 24px;
+    }
+
+    .control-panel__title {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ---- Form Groups ---- */
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .form-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      letter-spacing: 0.04em;
+    }
+
+    /* ---- Hex Input Row ---- */
+    .hex-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* The native colour picker swatch */
+    .colour-swatch-picker {
+      width: 44px;
+      height: 44px;
+      border: 2px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      padding: 3px;
+      background: transparent;
+      flex-shrink: 0;
+      transition: border-color var(--transition);
+    }
+    .colour-swatch-picker:hover { border-color: var(--border-strong); }
+
+    /* Text input for typing hex directly */
+    .hex-text-input {
+      flex: 1;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 14px;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color var(--transition), box-shadow var(--transition);
+    }
+    .hex-text-input:focus {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 3px var(--accent-muted);
+    }
+    .hex-text-input.is-invalid { border-color: var(--error); }
+
+    /* ---- Select Inputs ---- */
+    .styled-select {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      padding: 10px 14px;
+      outline: none;
+      appearance: none;
+      /* Custom dropdown arrow using a data-URI SVG */
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%239D97C0' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 14px center;
+      padding-right: 36px;
+      cursor: pointer;
+      transition: border-color var(--transition);
+    }
+    .styled-select:focus { border-color: var(--border-strong); }
+    .styled-select option { background: var(--bg-elevated); }
+
+    /* ---- Buttons ---- */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: 'Inter', sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      border: none;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      padding: 11px 20px;
+      transition: all var(--transition);
+      white-space: nowrap;
+    }
+
+    .btn--primary {
+      background: var(--accent);
+      color: #fff;
+      width: 100%;
+    }
+    .btn--primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .btn--primary:active { transform: translateY(0); }
+
+    .btn--ghost {
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      width: 100%;
+    }
+    .btn--ghost:hover { border-color: var(--border-strong); color: var(--text-primary); }
+
+    .btn--icon {
+      padding: 8px 12px;
+      font-size: 13px;
+    }
+
+    /* =====================================================================
+       RESULTS PANEL — right side
+       ===================================================================== */
+    .results-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    /* =====================================================================
+       PALETTE SWATCHES
+       ===================================================================== */
+    .palette-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    /* Triggered by JS when palette is loaded */
+    .palette-section.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .section-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .section-badge {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      background: var(--accent-muted);
+      border: 1px solid rgba(108, 99, 255, 0.3);
+      border-radius: 20px;
+      padding: 4px 10px;
+    }
+
+    .swatches-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .swatches-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .swatch-card {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.06);
+      cursor: pointer;
+      transition: transform var(--transition), box-shadow var(--transition);
+    }
+    .swatch-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+    }
+
+    /* The coloured part of the swatch card */
+    .swatch-card__colour {
+      aspect-ratio: 1;
+      width: 100%;
+    }
+
+    /* The label below the swatch */
+    .swatch-card__info {
+      background: var(--bg-elevated);
+      padding: 8px 10px;
+    }
+    .swatch-card__name {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+      margin-bottom: 2px;
+    }
+    .swatch-card__hex {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    /* =====================================================================
+       PREVIEW CARD — live design mock composition
+       ===================================================================== */
+    .preview-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.4s ease 0.1s, transform 0.4s ease 0.1s;
+    }
+    .preview-section.is-visible { opacity: 1; transform: translateY(0); }
+
+    /* The mock design card itself — this is where the generated palette + fonts render */
+    .preview-card {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      min-height: 260px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .preview-card__header {
+      padding: 28px 32px;
+      /* Background will be set by JS using palette colour 1 */
+    }
+
+    .preview-card__tag {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      opacity: 0.7;
+      margin-bottom: 10px;
+    }
+
+    .preview-card__heading {
+      font-size: clamp(20px, 3.5vw, 30px);
+      line-height: 1.2;
+      margin-bottom: 10px;
+      /* font-family set by JS */
+    }
+
+    .preview-card__subtext {
+      font-size: 14px;
+      opacity: 0.75;
+      max-width: 380px;
+      /* font-family set by JS */
+    }
+
+    .preview-card__body {
+      padding: 24px 32px;
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    /* Small "pill" colour chips shown in the preview card body */
+    .preview-chip {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.15);
+    }
+
+    .preview-card__cta {
+      margin-left: auto;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 10px 20px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      /* Colours set by JS */
+    }
+
+    /* =====================================================================
+       FONT PAIRINGS SECTION
+       ===================================================================== */
+    .fonts-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.4s ease 0.2s, transform 0.4s ease 0.2s;
+    }
+    .fonts-section.is-visible { opacity: 1; transform: translateY(0); }
+
+    .font-pairings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+
+    .font-pairing-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      cursor: pointer;
+      transition: border-color var(--transition), box-shadow var(--transition);
+    }
+    .font-pairing-card:hover,
+    .font-pairing-card.is-selected {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 2px var(--accent-muted);
+    }
+    .font-pairing-card.is-selected { border-color: var(--accent); }
+
+    .font-pairing-card__sample-heading {
+      font-size: 20px;
+      line-height: 1.2;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .font-pairing-card__sample-body {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      margin-bottom: 12px;
+    }
+
+    .font-pairing-card__meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .font-pairing-card__meta-item {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+    .font-pairing-card__meta-item strong {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .font-pairing-card__desc {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-top: 8px;
+    }
+
+    /* =====================================================================
+       EXPORT PANEL
+       ===================================================================== */
+    .export-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.4s ease 0.3s, transform 0.4s ease 0.3s;
+    }
+    .export-section.is-visible { opacity: 1; transform: translateY(0); }
+
+    .export-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+
+    .format-tabs {
+      display: flex;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+
+    .format-tab {
+      padding: 8px 16px;
+      font-family: 'Inter', sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      background: none;
+      border: none;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--transition);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .format-tab.is-active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* The code output panel — developer tool aesthetic */
+    .export-output {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 16px 20px;
+      font-family: 'SF Mono', 'Fira Code', 'Courier New', monospace;
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--text-primary);
+      white-space: pre;
+      overflow-x: auto;
+      max-height: 240px;
+      overflow-y: auto;
+      /* Custom scrollbar to match the dark theme */
+      scrollbar-width: thin;
+      scrollbar-color: var(--bg-elevated) transparent;
+    }
+
+    .export-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    /* =====================================================================
+       SHARE URL SECTION
+       ===================================================================== */
+    .share-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 28px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 0.4s ease 0.35s, transform 0.4s ease 0.35s;
+    }
+    .share-section.is-visible { opacity: 1; transform: translateY(0); }
+
+    .share-url-input {
+      flex: 1;
+      min-width: 200px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 12px;
+      padding: 9px 14px;
+      outline: none;
+    }
+
+    /* =====================================================================
+       TOAST NOTIFICATION
+       ===================================================================== */
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 12px 20px;
+      font-size: 14px;
+      color: var(--text-primary);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+      z-index: 100;
+      transform: translateY(20px);
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =====================================================================
+       ERROR / STATUS MESSAGES
+       ===================================================================== */
+    .status-message {
+      font-size: 13px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      display: none;
+    }
+    .status-message.is-error {
+      display: block;
+      background: rgba(248, 113, 113, 0.1);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      color: var(--error);
+    }
+    .status-message.is-loading {
+      display: block;
+      background: var(--accent-muted);
+      border: 1px solid rgba(108, 99, 255, 0.3);
+      color: var(--accent);
+    }
+
+    /* =====================================================================
+       EMPTY STATE
+       ===================================================================== */
+    .empty-state {
+      text-align: center;
+      padding: 60px 24px;
+      color: var(--text-tertiary);
+    }
+    .empty-state__icon {
+      font-size: 40px;
+      margin-bottom: 16px;
+      opacity: 0.4;
+    }
+    .empty-state__title {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+    }
+    .empty-state__text {
+      font-size: 14px;
+      max-width: 300px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-wrapper">
+
+    <!-- ======================================================
+         HEADER
+         ====================================================== -->
+    <header class="app-header">
+      <p class="app-header__eyebrow">Colour &amp; Typography</p>
+      <h1 class="app-header__title">Aesthetic Palette &amp; Font Generator</h1>
+      <p class="app-header__subtitle">
+        Generate colour palettes from colour theory, pair them with curated Google Fonts,
+        and export everything for your design workflow.
+      </p>
+    </header>
+
+    <!-- ======================================================
+         MAIN LAYOUT: CONTROLS (left) + RESULTS (right)
+         ====================================================== -->
+    <div class="app-layout">
+
+      <!-- ---- LEFT: CONTROL PANEL ---- -->
+      <aside class="control-panel">
+        <p class="control-panel__title">Generate</p>
+
+        <!-- Base colour input -->
+        <div class="form-group">
+          <label class="form-label" for="hex-text">Base Colour</label>
+          <div class="hex-input-row">
+            <!-- Native colour picker synced with the text input -->
+            <input type="color" id="colour-picker" class="colour-swatch-picker" value="#6C63FF" />
+            <input type="text" id="hex-text" class="hex-text-input" value="#6C63FF" maxlength="7" placeholder="#6C63FF" />
+          </div>
+        </div>
+
+        <!-- Colour mode selector -->
+        <div class="form-group">
+          <label class="form-label" for="colour-mode">Colour Theory Mode</label>
+          <select id="colour-mode" class="styled-select">
+            <option value="complementary" selected>Complementary</option>
+            <option value="analogous">Analogous</option>
+            <option value="triadic">Triadic</option>
+          </select>
+        </div>
+
+        <!-- Font mood selector -->
+        <div class="form-group">
+          <label class="form-label" for="font-mood">Font Mood</label>
+          <select id="font-mood" class="styled-select">
+            <option value="modern">Modern</option>
+            <option value="elegant" selected>Elegant</option>
+            <option value="playful">Playful</option>
+            <option value="minimal">Minimal</option>
+            <option value="bold">Bold</option>
+            <option value="soft">Soft</option>
+          </select>
+        </div>
+
+        <!-- Status messages (error / loading) appear here -->
+        <div id="status-message" class="status-message" role="alert"></div>
+
+        <!-- Primary action: Generate -->
+        <button id="btn-generate" class="btn btn--primary">
+          <span>Generate Palette</span>
+        </button>
+
+        <!-- Secondary action: Randomise -->
+        <button id="btn-random" class="btn btn--ghost">
+          <span>✦ Randomise Colour</span>
+        </button>
+      </aside>
+
+      <!-- ---- RIGHT: RESULTS PANEL ---- -->
+      <main class="results-panel">
+
+        <!-- Empty state shown before first generation -->
+        <div id="empty-state" class="empty-state palette-section is-visible">
+          <div class="empty-state__icon">◈</div>
+          <h2 class="empty-state__title">Your palette will appear here</h2>
+          <p class="empty-state__text">
+            Choose a base colour and a colour theory mode, then hit Generate.
+          </p>
+        </div>
+
+        <!-- Palette swatches — hidden until a palette is generated -->
+        <section id="palette-section" class="palette-section" style="display:none;">
+          <div class="section-header">
+            <h2 class="section-title">Colour Palette</h2>
+            <span id="palette-mode-badge" class="section-badge">Complementary</span>
+          </div>
+          <div id="swatches-grid" class="swatches-grid"></div>
+        </section>
+
+        <!-- Live preview card -->
+        <section id="preview-section" class="preview-section" style="display:none;">
+          <div class="section-header">
+            <h2 class="section-title">Live Preview</h2>
+            <span class="section-badge" id="preview-font-badge">Select a font pairing</span>
+          </div>
+          <div id="preview-card" class="preview-card">
+            <!-- Content injected by JS -->
+          </div>
+        </section>
+
+        <!-- Font pairings -->
+        <section id="fonts-section" class="fonts-section" style="display:none;">
+          <div class="section-header">
+            <h2 class="section-title">Font Pairings</h2>
+          </div>
+          <div id="font-pairings-grid" class="font-pairings-grid"></div>
+        </section>
+
+        <!-- Export panel -->
+        <section id="export-section" class="export-section" style="display:none;">
+          <div class="section-header">
+            <h2 class="section-title">Export</h2>
+          </div>
+          <div class="export-controls">
+            <div class="format-tabs">
+              <button class="format-tab is-active" data-format="css">CSS</button>
+              <button class="format-tab" data-format="hex">HEX</button>
+              <button class="format-tab" data-format="json">JSON</button>
+            </div>
+          </div>
+          <pre id="export-output" class="export-output"></pre>
+          <div class="export-actions">
+            <button id="btn-copy-export" class="btn btn--ghost btn--icon">Copy</button>
+          </div>
+        </section>
+
+        <!-- Shareable URL -->
+        <section id="share-section" class="share-section" style="display:none;">
+          <span class="form-label" style="white-space:nowrap;">Share Link</span>
+          <input type="text" id="share-url-input" class="share-url-input" readonly />
+          <button id="btn-copy-url" class="btn btn--ghost btn--icon">Copy URL</button>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast notification for copy feedback -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- =======================================================
+       JAVASCRIPT — all client-side logic
+       =======================================================
+       Architecture:
+         - State object holds the current palette + font selection
+         - API calls are thin async functions (fetchPalette, fetchFonts, fetchExport)
+         - Render functions take state and update the DOM
+         - Event listeners wire up controls and dispatch to the above
+         - URL state is encoded/decoded via URLSearchParams for shareability
+  -->
+  <script>
+    // -----------------------------------------------------------------------
+    // STATE — single source of truth for the current UI state.
+    // All render functions read from this object. We never store state in
+    // the DOM — that would make it much harder to keep things in sync.
+    // -----------------------------------------------------------------------
+    const state = {
+      palette: null,         // PaletteResponse from the API
+      fonts: null,           // FontResponse from the API
+      selectedPairing: null, // The currently selected FontPairing object
+      selectedFormat: 'css', // Export format tab
+      exportContent: '',     // Raw export string returned by the API
+    };
+
+    // -----------------------------------------------------------------------
+    // DOM REFERENCES — cache these once to avoid re-querying on every render
+    // -----------------------------------------------------------------------
+    const $ = id => document.getElementById(id);
+
+    const els = {
+      colourPicker:    $('colour-picker'),
+      hexText:         $('hex-text'),
+      colourMode:      $('colour-mode'),
+      fontMood:        $('font-mood'),
+      statusMsg:       $('status-message'),
+      btnGenerate:     $('btn-generate'),
+      btnRandom:       $('btn-random'),
+      emptyState:      $('empty-state'),
+      paletteSection:  $('palette-section'),
+      swatchesGrid:    $('swatches-grid'),
+      paletteBadge:    $('palette-mode-badge'),
+      previewSection:  $('preview-section'),
+      previewCard:     $('preview-card'),
+      previewFontBadge:$('preview-font-badge'),
+      fontsSection:    $('fonts-section'),
+      fontPairingsGrid:$('font-pairings-grid'),
+      exportSection:   $('export-section'),
+      exportOutput:    $('export-output'),
+      btnCopyExport:   $('btn-copy-export'),
+      shareSection:    $('share-section'),
+      shareUrlInput:   $('share-url-input'),
+      btnCopyUrl:      $('btn-copy-url'),
+      toast:           $('toast'),
+    };
+
+    // -----------------------------------------------------------------------
+    // API HELPERS
+    // -----------------------------------------------------------------------
+
+    /**
+     * Generate a colour palette by posting to the backend.
+     * Returns the PaletteResponse JSON, or throws on failure.
+     */
+    async function fetchPalette(baseColour, mode) {
+      // Strip '#' before sending — the backend validator handles both formats
+      // but we normalise here for consistency
+      const cleanHex = baseColour.replace('#', '');
+
+      const res = await fetch('/api/palette/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ base_colour: cleanHex, mode }),
+      });
+
+      if (!res.ok) {
+        // FastAPI returns validation errors as { detail: [...] }
+        const err = await res.json();
+        const msg = Array.isArray(err.detail)
+          ? err.detail.map(e => e.msg).join(', ')
+          : err.detail;
+        throw new Error(msg || `API error ${res.status}`);
+      }
+
+      return res.json();
+    }
+
+    /**
+     * Fetch a random palette from the backend.
+     * The backend generates a random base colour constrained to visually
+     * interesting saturation/lightness ranges.
+     */
+    async function fetchRandomPalette(mode) {
+      const res = await fetch(`/api/palette/random?mode=${mode}`);
+      if (!res.ok) throw new Error(`API error ${res.status}`);
+      return res.json();
+    }
+
+    /**
+     * Fetch font pairings for the given mood from the backend.
+     */
+    async function fetchFonts(mood) {
+      const res = await fetch(`/api/fonts/suggest?mood=${mood}`);
+      if (!res.ok) throw new Error(`API error ${res.status}`);
+      return res.json();
+    }
+
+    /**
+     * Fetch the export string for the current palette and selected format.
+     */
+    async function fetchExport(colours, format) {
+      const res = await fetch('/api/export/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ colours, format, palette_name: 'generated-palette' }),
+      });
+      if (!res.ok) throw new Error(`Export API error ${res.status}`);
+      const data = await res.json();
+      return data.content;
+    }
+
+    // -----------------------------------------------------------------------
+    // STATUS / ERROR DISPLAY
+    // -----------------------------------------------------------------------
+
+    function showStatus(msg, type = 'loading') {
+      els.statusMsg.textContent = msg;
+      els.statusMsg.className = `status-message is-${type}`;
+    }
+
+    function clearStatus() {
+      els.statusMsg.className = 'status-message';
+      els.statusMsg.textContent = '';
+    }
+
+    // -----------------------------------------------------------------------
+    // TOAST NOTIFICATION
+    // -----------------------------------------------------------------------
+
+    let toastTimer = null;
+
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add('is-visible');
+      // Auto-dismiss after 2.5s
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.remove('is-visible'), 2500);
+    }
+
+    // -----------------------------------------------------------------------
+    // RENDER: SWATCHES
+    // -----------------------------------------------------------------------
+
+    function renderSwatches(palette) {
+      const { colours, mode } = palette;
+
+      // Update the mode badge text
+      els.paletteBadge.textContent =
+        mode.charAt(0).toUpperCase() + mode.slice(1);
+
+      // Build swatch cards
+      els.swatchesGrid.innerHTML = colours.map(c => `
+        <div class="swatch-card" title="Click to copy #${c.hex}" onclick="copyToClipboard('#${c.hex}', 'Copied ${c.hex}')">
+          <div class="swatch-card__colour" style="background:#${c.hex};"></div>
+          <div class="swatch-card__info">
+            <div class="swatch-card__name">${c.name}</div>
+            <div class="swatch-card__hex">#${c.hex}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // RENDER: LIVE PREVIEW CARD
+    // -----------------------------------------------------------------------
+
+    function renderPreview() {
+      const palette = state.palette;
+      const pairing = state.selectedPairing;
+
+      if (!palette) return;
+
+      const colours = palette.colours;
+      // Use the first colour as the header BG, second as text/accent
+      const headerBg  = `#${colours[0].hex}`;
+      const headerText = `#${colours[2]?.hex || colours[1].hex}`;
+      const accentCol  = `#${colours[3]?.hex || colours[1].hex}`;
+      const bodyBg     = `#${colours[1].hex}`;
+
+      const headingStyle = pairing
+        ? `font-family:'${pairing.heading_font}', serif; font-weight:${pairing.heading_weight};`
+        : '';
+      const bodyStyle = pairing
+        ? `font-family:'${pairing.body_font}', sans-serif; font-weight:${pairing.body_weight};`
+        : '';
+
+      // Update the preview font badge
+      els.previewFontBadge.textContent = pairing
+        ? `${pairing.heading_font} / ${pairing.body_font}`
+        : 'No font selected';
+
+      // Small colour chip circles for the body strip
+      const chips = colours.map(c =>
+        `<div class="preview-chip" style="background:#${c.hex};"></div>`
+      ).join('');
+
+      els.previewCard.innerHTML = `
+        <div class="preview-card__header" style="background:${headerBg}; color:${headerText};">
+          <p class="preview-card__tag" style="${bodyStyle}">Design System</p>
+          <h3 class="preview-card__heading" style="${headingStyle}">
+            Beautiful by design,<br/>ready to ship.
+          </h3>
+          <p class="preview-card__subtext" style="${bodyStyle}">
+            A colour palette built from colour theory, paired with type that complements it.
+          </p>
+        </div>
+        <div class="preview-card__body" style="background:${bodyBg}; color:${headerText};">
+          ${chips}
+          <button class="preview-card__cta" style="background:${accentCol}; color:${headerBg}; ${bodyStyle}">
+            Export →
+          </button>
+        </div>
+      `;
+    }
+
+    // -----------------------------------------------------------------------
+    // RENDER: FONT PAIRINGS
+    // -----------------------------------------------------------------------
+
+    function renderFontPairings(fontData) {
+      els.fontPairingsGrid.innerHTML = fontData.pairings.map((p, i) => `
+        <div class="font-pairing-card ${state.selectedPairing === p ? 'is-selected' : ''}"
+             data-pairing-index="${i}"
+             onclick="selectFontPairing(${i})">
+          <div class="font-pairing-card__sample-heading"
+               style="font-family:'${p.heading_font}', serif; font-weight:${p.heading_weight};">
+            The quick fox
+          </div>
+          <div class="font-pairing-card__sample-body"
+               style="font-family:'${p.body_font}', sans-serif; font-weight:${p.body_weight};">
+            Jumped over the lazy dog.
+          </div>
+          <div class="font-pairing-card__meta">
+            <span class="font-pairing-card__meta-item">
+              <strong>Heading</strong> · ${p.heading_font}
+            </span>
+            <span class="font-pairing-card__meta-item">
+              <strong>Body</strong> · ${p.body_font}
+            </span>
+          </div>
+          <div class="font-pairing-card__desc">${p.description}</div>
+        </div>
+      `).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // FONT PAIRING SELECTION
+    // -----------------------------------------------------------------------
+
+    /**
+     * Handle the user clicking a font pairing card.
+     * Loads the fonts from Google Fonts and re-renders the preview card.
+     */
+    function selectFontPairing(index) {
+      const pairing = state.fonts.pairings[index];
+      state.selectedPairing = pairing;
+
+      // Inject (or replace) the Google Fonts <link> tag.
+      // We reuse the same element id to avoid stacking up multiple requests.
+      let fontLink = document.getElementById('dynamic-font-link');
+      if (!fontLink) {
+        fontLink = document.createElement('link');
+        fontLink.id = 'dynamic-font-link';
+        fontLink.rel = 'stylesheet';
+        document.head.appendChild(fontLink);
+      }
+      fontLink.href = pairing.google_fonts_url;
+
+      // Re-highlight the selected card
+      document.querySelectorAll('.font-pairing-card').forEach((el, i) => {
+        el.classList.toggle('is-selected', i === index);
+      });
+
+      // Re-render the preview now that a font is selected
+      renderPreview();
+
+      // Update the URL so this selection is bookmarkable
+      updateShareUrl();
+    }
+
+    // -----------------------------------------------------------------------
+    // RENDER: EXPORT PANEL
+    // -----------------------------------------------------------------------
+
+    async function renderExport() {
+      if (!state.palette) return;
+
+      const hexList = state.palette.colours.map(c => c.hex);
+
+      try {
+        const content = await fetchExport(hexList, state.selectedFormat);
+        state.exportContent = content;
+        els.exportOutput.textContent = content;
+      } catch (e) {
+        els.exportOutput.textContent = `// Export error: ${e.message}`;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // RENDER: SHARE URL
+    // -----------------------------------------------------------------------
+
+    /**
+     * Encode the current state into the URL's query parameters.
+     * This allows bookmarking and sharing — pasting the URL in a new tab
+     * will call restoreFromUrl() and fully recreate the state.
+     */
+    function updateShareUrl() {
+      if (!state.palette) return;
+
+      const params = new URLSearchParams({
+        base:  state.palette.base_colour,
+        mode:  state.palette.mode,
+        mood:  els.fontMood.value,
+        font:  state.selectedPairing
+          ? `${state.selectedPairing.heading_font}--${state.selectedPairing.body_font}`
+          : '',
+      });
+
+      const url = `${window.location.origin}${window.location.pathname}?${params}`;
+      els.shareUrlInput.value = url;
+
+      // Update the browser URL bar without reloading the page.
+      // This makes the share link bookmarkable without needing to hit Copy.
+      history.replaceState(null, '', `?${params}`);
+    }
+
+    // -----------------------------------------------------------------------
+    // SHOW/HIDE SECTIONS WITH ANIMATION
+    // -----------------------------------------------------------------------
+
+    function showSection(el) {
+      el.style.display = '';
+      // Trigger the CSS transition by adding the class on the next frame
+      requestAnimationFrame(() => el.classList.add('is-visible'));
+    }
+
+    function hideSection(el) {
+      el.classList.remove('is-visible');
+      el.style.display = 'none';
+    }
+
+    // -----------------------------------------------------------------------
+    // MAIN GENERATE FLOW
+    // -----------------------------------------------------------------------
+
+    /**
+     * The main orchestrator: called when the user clicks "Generate" or
+     * when we restore from a shared URL.
+     *
+     * Flow:
+     *   1. Validate inputs
+     *   2. Fetch palette from API
+     *   3. Fetch font pairings from API
+     *   4. Render everything
+     *   5. Fetch export content
+     *   6. Update share URL
+     */
+    async function generate(overrideHex = null) {
+      const hexValue = overrideHex || els.hexText.value;
+      const mode     = els.colourMode.value;
+      const mood     = els.fontMood.value;
+
+      // --- Input validation (client-side pre-check before hitting the API) ---
+      const cleanHex = hexValue.replace('#', '');
+      if (!/^[0-9A-Fa-f]{6}$/.test(cleanHex)) {
+        showStatus('Please enter a valid 6-digit hex colour (e.g. #6C63FF)', 'error');
+        els.hexText.classList.add('is-invalid');
+        return;
+      }
+      els.hexText.classList.remove('is-invalid');
+
+      // Show loading state
+      showStatus('Generating palette…', 'loading');
+      els.btnGenerate.disabled = true;
+      els.btnRandom.disabled = true;
+
+      try {
+        // --- Parallel API calls: palette + fonts can be fetched simultaneously ---
+        const [paletteData, fontsData] = await Promise.all([
+          fetchPalette(cleanHex, mode),
+          fetchFonts(mood),
+        ]);
+
+        // Store results in state
+        state.palette = paletteData;
+        state.fonts = fontsData;
+        state.selectedPairing = null; // Reset pairing on new generation
+
+        // --- Render all sections ---
+        hideSection(els.emptyState);
+
+        showSection(els.paletteSection);
+        renderSwatches(paletteData);
+
+        showSection(els.previewSection);
+        renderPreview();
+
+        showSection(els.fontsSection);
+        renderFontPairings(fontsData);
+
+        showSection(els.exportSection);
+        await renderExport();
+
+        showSection(els.shareSection);
+        updateShareUrl();
+
+        clearStatus();
+
+      } catch (err) {
+        showStatus(err.message, 'error');
+      } finally {
+        els.btnGenerate.disabled = false;
+        els.btnRandom.disabled = false;
+      }
+    }
+
+    /**
+     * Generate a palette from a random base colour.
+     * The backend picks a visually interesting random hex value.
+     */
+    async function generateRandom() {
+      const mode = els.colourMode.value;
+      const mood = els.fontMood.value;
+
+      showStatus('Generating random palette…', 'loading');
+      els.btnGenerate.disabled = true;
+      els.btnRandom.disabled = true;
+
+      try {
+        const [paletteData, fontsData] = await Promise.all([
+          fetchRandomPalette(mode),
+          fetchFonts(mood),
+        ]);
+
+        state.palette = paletteData;
+        state.fonts = fontsData;
+        state.selectedPairing = null;
+
+        // Sync the UI colour pickers with the random base colour
+        const randomHex = `#${paletteData.base_colour}`;
+        els.hexText.value = randomHex;
+        els.colourPicker.value = randomHex;
+
+        hideSection(els.emptyState);
+        showSection(els.paletteSection);
+        renderSwatches(paletteData);
+
+        showSection(els.previewSection);
+        renderPreview();
+
+        showSection(els.fontsSection);
+        renderFontPairings(fontsData);
+
+        showSection(els.exportSection);
+        await renderExport();
+
+        showSection(els.shareSection);
+        updateShareUrl();
+
+        clearStatus();
+
+      } catch (err) {
+        showStatus(err.message, 'error');
+      } finally {
+        els.btnGenerate.disabled = false;
+        els.btnRandom.disabled = false;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // URL STATE RESTORATION — for shareable links
+    // -----------------------------------------------------------------------
+
+    /**
+     * Read query parameters from the current URL and restore state.
+     * Called once on page load. If params are present, we trigger a full
+     * generation cycle as if the user clicked "Generate".
+     *
+     * Params used: ?base=6C63FF&mode=complementary&mood=elegant&font=Playfair+Display--Inter
+     */
+    async function restoreFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+
+      const base = params.get('base');
+      const mode = params.get('mode');
+      const mood = params.get('mood');
+      const font = params.get('font'); // "HeadingFont--BodyFont"
+
+      if (!base) return; // No state in URL — show the empty state
+
+      // Restore control values
+      if (mode && els.colourMode.querySelector(`option[value="${mode}"]`)) {
+        els.colourMode.value = mode;
+      }
+      if (mood && els.fontMood.querySelector(`option[value="${mood}"]`)) {
+        els.fontMood.value = mood;
+      }
+      const hexWithHash = `#${base}`;
+      els.hexText.value = hexWithHash;
+      els.colourPicker.value = hexWithHash;
+
+      // Trigger generation
+      await generate(hexWithHash);
+
+      // After generation, restore the font selection if specified
+      if (font && state.fonts) {
+        const [headingFont, bodyFont] = font.split('--');
+        const pairingIndex = state.fonts.pairings.findIndex(
+          p => p.heading_font === headingFont && p.body_font === bodyFont
+        );
+        if (pairingIndex !== -1) {
+          selectFontPairing(pairingIndex);
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // COPY TO CLIPBOARD HELPER
+    // -----------------------------------------------------------------------
+
+    async function copyToClipboard(text, toastMsg = 'Copied!') {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(toastMsg);
+      } catch {
+        // Fallback for older browsers / iframe contexts
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(toastMsg);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // EVENT LISTENERS
+    // -----------------------------------------------------------------------
+
+    // Generate button
+    els.btnGenerate.addEventListener('click', () => generate());
+
+    // Random button
+    els.btnRandom.addEventListener('click', () => generateRandom());
+
+    // Colour picker → sync to text input
+    els.colourPicker.addEventListener('input', e => {
+      els.hexText.value = e.target.value.toUpperCase();
+      els.hexText.classList.remove('is-invalid');
+    });
+
+    // Text input → sync to colour picker (only when valid)
+    els.hexText.addEventListener('input', e => {
+      const val = e.target.value;
+      const clean = val.replace('#', '');
+      if (/^[0-9A-Fa-f]{6}$/.test(clean)) {
+        els.colourPicker.value = `#${clean}`;
+        els.hexText.classList.remove('is-invalid');
+      }
+    });
+
+    // Allow pressing Enter in the hex field to generate
+    els.hexText.addEventListener('keydown', e => {
+      if (e.key === 'Enter') generate();
+    });
+
+    // Export format tabs
+    document.querySelectorAll('.format-tab').forEach(tab => {
+      tab.addEventListener('click', async () => {
+        document.querySelectorAll('.format-tab').forEach(t => t.classList.remove('is-active'));
+        tab.classList.add('is-active');
+        state.selectedFormat = tab.dataset.format;
+        await renderExport();
+      });
+    });
+
+    // Copy export output
+    els.btnCopyExport.addEventListener('click', () => {
+      copyToClipboard(state.exportContent, 'Export copied!');
+    });
+
+    // Copy share URL
+    els.btnCopyUrl.addEventListener('click', () => {
+      copyToClipboard(els.shareUrlInput.value, 'Share URL copied!');
+    });
+
+    // -----------------------------------------------------------------------
+    // INITIALISE — attempt to restore from URL, else show empty state
+    // -----------------------------------------------------------------------
+    restoreFromUrl();
+  </script>
+</body>
+</html>

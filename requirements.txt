@@ -1,0 +1,13 @@
+# requirements.txt — Pinned Python dependencies
+#
+# Philosophy: pin to minor versions (x.y.*) rather than exact patch versions.
+# This allows automated security patches while preventing unexpected breaking
+# changes from major or minor version bumps.
+#
+# To regenerate with exact pins for a reproducible build:
+#   pip freeze > requirements-lock.txt
+
+fastapi==0.115.*          # Web framework — async, OpenAPI out of the box
+uvicorn[standard]==0.32.* # ASGI server — the 'standard' extra includes watchfiles for hot-reload
+pydantic==2.10.*          # Data validation — FastAPI's dependency, v2 for speed + strict mode
+python-multipart==0.0.*   # Required by FastAPI to parse form data (used implicitly)
