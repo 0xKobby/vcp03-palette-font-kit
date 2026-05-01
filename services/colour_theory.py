@@ -13,9 +13,6 @@ Colour theory primer (the mental model):
   - Lightness is how bright (0% = black, 100% = white, 50% = pure colour).
   - We convert Hex → HSL to do the math, then HSL → Hex to output results.
 
-Think of HSL like describing a paint colour: the hue is the colour family
-(red, blue, etc.), saturation is how much paint vs. water, and lightness
-is how much black or white you've mixed in.
 """
 
 import colorsys

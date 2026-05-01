@@ -5,9 +5,6 @@ All data shapes flowing in and out of the API are defined here.
 Pydantic handles validation automatically — if a request body doesn't
 match the schema, FastAPI returns a 422 with a human-readable error
 before our route logic even runs.
-
-Think of these models as the "contract" between the frontend and backend:
-both sides agree on what data looks like, and Pydantic enforces it.
 """
 
 import re
