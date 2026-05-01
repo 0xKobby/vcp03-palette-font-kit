@@ -17,6 +17,7 @@ A full-stack web application for generating colour palettes from colour theory a
 ## Running Locally
 
 ### Prerequisites
+
 - Python 3.11+
 - pip
 
@@ -24,7 +25,7 @@ A full-stack web application for generating colour palettes from colour theory a
 
 ```bash
 # Clone the repo
-git clone <repo-url>
+git clone https://github.com/0xKobby/vcp03-palette-font-kit
 cd project
 
 # Create and activate a virtual environment
@@ -49,6 +50,7 @@ The interactive API docs are available at [http://localhost:8000/docs](http://lo
 The app is designed for zero-friction deployment to Render, Railway, or Fly.io.
 
 ### Render (recommended)
+
 1. Connect your GitHub repo in the Render dashboard.
 2. Set the start command to:
    ```
@@ -58,6 +60,7 @@ The app is designed for zero-friction deployment to Render, Railway, or Fly.io.
 4. Deploy. No environment variables required — the app is fully stateless.
 
 ### Fly.io
+
 ```bash
 fly launch
 fly deploy
@@ -79,7 +82,7 @@ project/
 │   └── font_data.py         # Curated font pairing definitions keyed by mood
 ├── models/
 │   └── schemas.py           # All Pydantic request/response models
-├── static/
+├── docs/
 │   └── index.html           # Single-file frontend (HTML + CSS + JS)
 ├── requirements.txt
 └── README.md
@@ -90,21 +93,27 @@ project/
 ## Architectural Decisions
 
 ### Colour logic lives server-side
+
 All palette calculations (HSL conversion, complementary/analogous/triadic generation) are pure Python functions in `services/colour_theory.py`. Moving this to the browser would have been simpler, but keeping it server-side demonstrates the correct instinct for production systems: business logic belongs on the server where it's testable, auditable, and not accessible to manipulation.
 
 ### Stateless by design
+
 There is no database, no session management, and no user authentication. All state lives in the URL (via `URLSearchParams`) and the client's DOM. This makes the app trivially deployable — any server that runs Python can host it — and eliminates an entire class of backend complexity.
 
 ### Single HTML file frontend
+
 The frontend is one `index.html` with embedded CSS and JavaScript. For a tool of this scope, introducing a bundler (Vite, webpack) would have added configuration overhead with no real benefit. The single-file approach keeps the project immediately approachable and eliminates build steps from the deployment pipeline.
 
 ### APIRouter for separation of concerns
+
 Even though the app is small, each domain (palette, fonts, export) has its own router module. This mirrors how a larger FastAPI codebase would be structured and makes it clear that the architecture would scale cleanly.
 
 ### Google Fonts loaded dynamically
+
 Font embed URLs are pre-built server-side and returned in the `FontPairing` response. The frontend just injects a `<link>` tag. This keeps font URL construction logic in one place (the server) and means the frontend never needs to know how Google Fonts URLs are formatted.
 
 ### Shareable URLs via `URLSearchParams`
+
 State encoding and decoding is handled entirely client-side using the browser's built-in `URLSearchParams` API. The server never needs to parse or store URL state — it's a pure client concern. `history.replaceState()` updates the address bar without a page reload.
 
 ---
@@ -113,14 +122,14 @@ State encoding and decoding is handled entirely client-side using the browser's 
 
 These were consciously left out, not forgotten:
 
-| Feature | Reason for omission |
-|---|---|
-| User accounts / auth | Out of scope for a stateless design tool. State lives in the URL. |
-| Database / persistence | Stateless apps are simpler to deploy and operate. Nothing to back up, nothing to migrate. |
-| Server-side sessions | Unnecessary when the client holds all state in the URL. |
-| Frontend framework (React, Vue) | Vanilla JS is sufficient and keeps the project dependency-free on the frontend. |
+| Feature                                     | Reason for omission                                                                                                                                                   |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User accounts / auth                        | Out of scope for a stateless design tool. State lives in the URL.                                                                                                     |
+| Database / persistence                      | Stateless apps are simpler to deploy and operate. Nothing to back up, nothing to migrate.                                                                             |
+| Server-side sessions                        | Unnecessary when the client holds all state in the URL.                                                                                                               |
+| Frontend framework (React, Vue)             | Vanilla JS is sufficient and keeps the project dependency-free on the frontend.                                                                                       |
 | Colour name lookup (e.g. "Electric Violet") | Would require a large lookup table or external API. The swatch role labels (Base, Complement, etc.) convey the structural meaning more clearly for a design workflow. |
-| Dark/light mode toggle | The dark aesthetic is a deliberate design choice, not a default. Adding a toggle would dilute the visual identity. |
+| Dark/light mode toggle                      | The dark aesthetic is a deliberate design choice, not a default. Adding a toggle would dilute the visual identity.                                                    |
 
 ---
 
@@ -129,9 +138,11 @@ These were consciously left out, not forgotten:
 All endpoints return JSON. Validation errors return `422 Unprocessable Entity` with a human-readable `detail` field.
 
 ### `POST /api/palette/generate`
+
 Generate a palette from a base colour.
 
 **Request body:**
+
 ```json
 { "base_colour": "6C63FF", "mode": "complementary" }
 ```
@@ -141,11 +152,13 @@ Generate a palette from a base colour.
 ---
 
 ### `GET /api/palette/random?mode=complementary`
+
 Generate a palette from a randomly chosen base colour.
 
 ---
 
 ### `GET /api/fonts/suggest?mood=elegant`
+
 Return 2–3 font pairings for the given mood tag.
 
 **Valid moods:** `modern`, `elegant`, `playful`, `minimal`, `bold`, `soft`
@@ -153,11 +166,17 @@ Return 2–3 font pairings for the given mood tag.
 ---
 
 ### `POST /api/export`
+
 Convert a palette to an export format.
 
 **Request body:**
+
 ```json
-{ "colours": ["6C63FF", "FF6363"], "format": "css", "palette_name": "my-palette" }
+{
+  "colours": ["6C63FF", "FF6363"],
+  "format": "css",
+  "palette_name": "my-palette"
+}
 ```
 
 **Valid formats:** `css`, `hex`, `json`
